@@ -1,0 +1,60 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKER_IMAGE = 'ferdawsbenyamna/frontend-app:latest'
+        DOCKER_NETWORK = 'app-network'
+    }
+
+    stages {
+        stage('Checkout Git') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                dir('frontend') {
+                    sh 'docker build -t "$DOCKER_IMAGE" .'
+                }
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker push "$DOCKER_IMAGE"
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy Frontend') {
+            steps {
+                sh '''
+                    docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1 || docker network create "$DOCKER_NETWORK"
+                    docker rm -f frontend-app || true
+                    docker run -d --name frontend-app --network "$DOCKER_NETWORK" --restart unless-stopped -p 4200:80 "$DOCKER_IMAGE"
+                '''
+            }
+        }
+
+        stage('Verification') {
+            steps {
+                sh '''
+                    sleep 5
+                    docker ps
+                    docker logs --tail 50 frontend-app
+                '''
+            }
+        }
+    }
+}
