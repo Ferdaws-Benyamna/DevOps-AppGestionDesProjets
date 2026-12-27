@@ -1,0 +1,38 @@
+name: gestion-projets
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: test_db
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      retries: 30
+    networks: [app-network]
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    image: ferdawsbenyamna/backend-app:latest
+    container_name: backend-app
+    ports: ["8081:8080"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [app-network]
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    image: ferdawsbenyamna/frontend-app:latest
+    container_name: frontend-app
+    ports: ["4200:80"]
+    depends_on: [backend]
+    networks: [app-network]
+    restart: unless-stopped
+volumes:
+  mysql-data:
+networks:
+  app-network:
